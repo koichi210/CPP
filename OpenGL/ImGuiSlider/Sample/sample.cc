@@ -117,17 +117,13 @@ namespace
 		// 縦スライダー。VSliderScalar は値をポインタで受け取るので、型（ImGuiDataType_S32 = int）を合わせる。
 		// 最後の引数は v1.78 以降 ImGuiSliderFlags（以前は float power だった。1.0f を渡すと flags = 1 になり、
 		// 互換のためだけに許されている）。Ctrl+クリックで数値を直接入れても範囲外にならないよう AlwaysClamp を付ける
-		static const int min_vertex = kMinVertexCount;
-		static const int max_vertex = kMaxVertexCount;
 		ImGui::VSliderScalar(u8"##頂点", ImVec2(24, 160), ImGuiDataType_S32, &scene.vertex_count,
-			&min_vertex, &max_vertex, u8"%d", ImGuiSliderFlags_AlwaysClamp);
+			&kMinVertexCount, &kMaxVertexCount, u8"%d", ImGuiSliderFlags_AlwaysClamp);
 		ImGui::SetItemTooltip(u8"頂点の数");
 		ImGui::SameLine();
 
-		static const int min_size = kMinSizePercent;
-		static const int max_size = kMaxSizePercent;
 		ImGui::VSliderScalar(u8"##大きさ", ImVec2(24, 160), ImGuiDataType_S32, &scene.size_percent,
-			&min_size, &max_size, u8"%d", ImGuiSliderFlags_AlwaysClamp);
+			&kMinSizePercent, &kMaxSizePercent, u8"%d", ImGuiSliderFlags_AlwaysClamp);
 		ImGui::SetItemTooltip(u8"大きさ（%%）");
 		ImGui::SameLine();
 
