@@ -22,6 +22,11 @@
 #define IDET_RESIZE_RECT_WIDTH          1014
 #define IDET_RESIZE_RECT_HEIGHT         1015
 #define IDCH_MOUSE_POINT_REC            1017
+#define IDRB_TARGET_RECT                1018
+#define IDRB_TARGET_WINDOW              1019
+#define IDCB_TARGET_WINDOW              1020
+#define IDBT_REFRESH_WINDOWS            1021
+#define IDCH_RECORD_AUDIO               1022
 
 // Next default values for new objects
 // 
@@ -29,7 +34,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        130
 #define _APS_NEXT_COMMAND_VALUE         32771
-#define _APS_NEXT_CONTROL_VALUE         1015
+#define _APS_NEXT_CONTROL_VALUE         1023
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

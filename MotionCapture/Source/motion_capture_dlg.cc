@@ -6,6 +6,14 @@
 #include "motion_capture_dlg.h"
 #include "sample_capt_area_dlg.h"
 
+#include <dwmapi.h>
+#include <shlwapi.h>
+
+#include <vector>
+
+#pragma comment(lib, "dwmapi.lib")
+#pragma comment(lib, "shlwapi.lib")
+
 #ifdef _DEBUG
 #define new DEBUG_NEW
 #endif
@@ -36,6 +44,48 @@ namespace
 		}
 		::CloseHandle(file);
 		return true;
+	}
+
+	// 記録の対象として一覧に出すウィンドウか（タスクバーに出るような、見えている普通のウィンドウだけ）
+	bool IsRecordableWindow(HWND hwnd, HWND self)
+	{
+		if (hwnd == self || !::IsWindowVisible(hwnd) || ::GetWindowTextLength(hwnd) == 0
+			|| ::GetWindow(hwnd, GW_OWNER) != nullptr
+			|| (::GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) != 0)
+		{
+			return false;
+		}
+
+		// 別の仮想デスクトップにあるウィンドウや、中断中のストアアプリは、見えていても隠されている（cloaked）
+		DWORD cloaked = 0;
+		if (SUCCEEDED(::DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked != 0)
+		{
+			return false;
+		}
+		return true;
+	}
+
+	// 一覧に出す名前（「タイトル  [exe 名]」）
+	CString MakeWindowLabel(HWND hwnd)
+	{
+		CString title;
+		::GetWindowText(hwnd, title.GetBuffer(256), 256);
+		title.ReleaseBuffer();
+
+		DWORD process_id = 0;
+		::GetWindowThreadProcessId(hwnd, &process_id);
+		HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id);
+		if (process != nullptr)
+		{
+			TCHAR path[MAX_PATH];
+			DWORD length = _countof(path);
+			if (::QueryFullProcessImageName(process, 0, path, &length))
+			{
+				title.AppendFormat(_T("  [%s]"), ::PathFindFileName(path));
+			}
+			::CloseHandle(process);
+		}
+		return title;
 	}
 }
 
@@ -72,6 +122,9 @@ void MotionCaptureDlg::DoDataExchange(CDataExchange* dx)
 	DDV_MinMaxInt(dx, resize_rect_height_, 1, kMaxFrameLength);
 	DDX_Check(dx, IDCH_RESIZE, resize_);
 	DDX_Check(dx, IDCH_MOUSE_POINT_REC, mouse_point_rec_);
+	DDX_Check(dx, IDCH_RECORD_AUDIO, record_audio_);
+	DDX_Radio(dx, IDRB_TARGET_RECT, target_kind_);
+	DDX_Control(dx, IDCB_TARGET_WINDOW, window_combo_);
 }
 
 BEGIN_MESSAGE_MAP(MotionCaptureDlg, CDialogEx)
@@ -81,6 +134,10 @@ BEGIN_MESSAGE_MAP(MotionCaptureDlg, CDialogEx)
 	ON_BN_CLICKED(IDBT_RECORD_STOP, &MotionCaptureDlg::OnBnClickedRecordStop)
 	ON_BN_CLICKED(IDBT_CAPT_AREA_SAMPLE, &MotionCaptureDlg::OnBnClickedSampleCaptArea)
 	ON_BN_CLICKED(IDOK, &MotionCaptureDlg::OnBnClickedOk)
+	ON_BN_CLICKED(IDRB_TARGET_RECT, &MotionCaptureDlg::OnBnClickedTarget)
+	ON_BN_CLICKED(IDRB_TARGET_WINDOW, &MotionCaptureDlg::OnBnClickedTarget)
+	ON_BN_CLICKED(IDBT_REFRESH_WINDOWS, &MotionCaptureDlg::OnBnClickedRefreshWindows)
+	ON_CBN_SELCHANGE(IDCB_TARGET_WINDOW, &MotionCaptureDlg::OnCbnSelchangeTargetWindow)
 	ON_WM_ENDSESSION()
 	ON_WM_TIMER()
 	ON_MESSAGE(kWmAppRecordFinished, &MotionCaptureDlg::OnRecordFinished)
@@ -94,6 +151,9 @@ BOOL MotionCaptureDlg::OnInitDialog()
 	SetIcon(icon_, FALSE);
 
 	avi_.SetNotifyWindow(GetSafeHwnd());
+
+	RefreshWindowList();
+	UpdateTargetControls();
 
 	return TRUE;
 }
@@ -143,10 +203,10 @@ void MotionCaptureDlg::ShowPendingResult()
 		return;
 	}
 	has_pending_result_ = false;
-	ShowRecordResult(pending_err_, pending_completed_);
+	ShowRecordResult(pending_outcome_);
 }
 
-void MotionCaptureDlg::ShowRecordResult(AviError err, BOOL completed)
+void MotionCaptureDlg::ShowRecordResult(const RecordOutcome& outcome)
 {
 	// 閉じる途中は終了を妨げないよう、何も表示しない（「保存しました」も、閉じると答えた後には出さない）
 	if (closing_)
@@ -155,7 +215,7 @@ void MotionCaptureDlg::ShowRecordResult(AviError err, BOOL completed)
 	}
 
 	CString caption;
-	const CString msg = avi_.MakeResultMessage(err, completed, &caption);
+	const CString msg = avi_.MakeResultMessage(outcome, &caption);
 	MessageBox(msg, caption, MB_OK);
 }
 
@@ -195,19 +255,17 @@ void MotionCaptureDlg::OnTimer(UINT_PTR id_event)
 // 録画スレッドはファイルを閉じてから知らせてくるので、ここでは結果を表示するだけでよい
 LRESULT MotionCaptureDlg::OnRecordFinished(WPARAM w_param, LPARAM l_param)
 {
-	const AviError err = static_cast<AviError>(w_param);
-	const BOOL completed = static_cast<BOOL>(l_param);
+	const RecordOutcome outcome = RecordOutcome::FromMessage(w_param, l_param);
 
 	// 確認を出している最中なら、答えが出るまで預かる
 	if (confirming_ && !closing_)
 	{
 		has_pending_result_ = true;
-		pending_err_ = err;
-		pending_completed_ = completed;
+		pending_outcome_ = outcome;
 		return 0;
 	}
 
-	ShowRecordResult(err, completed);
+	ShowRecordResult(outcome);
 	return 0;
 }
 
@@ -263,6 +321,18 @@ void MotionCaptureDlg::OnBnClickedRecord()
 		return;
 	}
 
+	HWND target_window = nullptr;
+	if (target_kind_ == kTargetWindow)
+	{
+		target_window = GetSelectedWindow();
+		if (target_window == nullptr)
+		{
+			MessageBox(_T("記録するウィンドウを選んでください。\n（選んでいたウィンドウが閉じられていたら、「更新」で一覧を作り直してください）"),
+				_T("Warning"), MB_OK);
+			return;
+		}
+	}
+
 	if (!CanOpenSaveFile(save_filename_))
 	{
 		MessageBox(_T("別プロセスが使用中です。"), _T("Warning"), MB_OK);
@@ -277,6 +347,8 @@ void MotionCaptureDlg::OnBnClickedRecord()
 	avi_.SetCaptureQuality(bitmap_bpp_);
 	avi_.SetResize(resize_, resize_rect_width_, resize_rect_height_);
 	avi_.SetRecordMousePoint(mouse_point_rec_);
+	avi_.SetCaptureWindow(target_window);
+	avi_.SetRecordAudio(record_audio_);
 
 	avi_.StartRecord();
 }
@@ -293,7 +365,136 @@ void MotionCaptureDlg::OnBnClickedSampleCaptArea()
 		return;
 	}
 
-	const CRect area(CPoint(capt_rect_x_, capt_rect_y_), CSize(capt_rect_width_, capt_rect_height_));
-	SampleCaptAreaDlg dlg(area);
+	if (target_kind_ == kTargetWindow && GetSelectedWindow() == nullptr)
+	{
+		MessageBox(_T("確認するウィンドウを選んでください。"), _T("Warning"), MB_OK);
+		return;
+	}
+
+	SampleCaptAreaDlg dlg(MakeCaptureTarget(), mouse_point_rec_);
 	dlg.DoModal();
+}
+
+McCaptureTarget MotionCaptureDlg::MakeCaptureTarget() const
+{
+	McCaptureTarget target = {};
+	if (target_kind_ == kTargetWindow)
+	{
+		target.kind = kMcTargetWindow;
+		target.window = GetSelectedWindow();
+	}
+	else
+	{
+		target.kind = kMcTargetRect;
+		::SetRect(&target.rect, capt_rect_x_, capt_rect_y_, capt_rect_x_ + capt_rect_width_, capt_rect_y_ + capt_rect_height_);
+	}
+	return target;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// 記録対象
+
+void MotionCaptureDlg::OnBnClickedTarget()
+{
+	// ラジオボタンの選択だけを読む（他の欄の入力チェックはしない）
+	target_kind_ = (IsDlgButtonChecked(IDRB_TARGET_WINDOW) == BST_CHECKED) ? kTargetWindow : kTargetRect;
+	UpdateTargetControls();
+	if (target_kind_ == kTargetWindow)
+	{
+		ShowWindowRect();
+	}
+}
+
+void MotionCaptureDlg::OnBnClickedRefreshWindows()
+{
+	RefreshWindowList();
+}
+
+void MotionCaptureDlg::OnCbnSelchangeTargetWindow()
+{
+	ShowWindowRect();
+}
+
+void MotionCaptureDlg::RefreshWindowList()
+{
+	const HWND selected = GetSelectedWindow();
+
+	struct EnumContext
+	{
+		HWND self;
+		std::vector<HWND> windows;
+	} context{ GetSafeHwnd(), {} };
+
+	// Z オーダー順（手前のウィンドウから）に並ぶ
+	::EnumWindows([](HWND hwnd, LPARAM l_param) -> BOOL
+	{
+		auto* ctx = reinterpret_cast<EnumContext*>(l_param);
+		if (IsRecordableWindow(hwnd, ctx->self))
+		{
+			ctx->windows.push_back(hwnd);
+		}
+		return TRUE;
+	}, reinterpret_cast<LPARAM>(&context));
+
+	window_combo_.ResetContent();
+	for (HWND hwnd : context.windows)
+	{
+		const int index = window_combo_.AddString(MakeWindowLabel(hwnd));
+		window_combo_.SetItemDataPtr(index, hwnd);
+		if (hwnd == selected)
+		{
+			window_combo_.SetCurSel(index);
+		}
+	}
+	if (window_combo_.GetCurSel() == CB_ERR && window_combo_.GetCount() > 0)
+	{
+		window_combo_.SetCurSel(0);
+	}
+
+	if (target_kind_ == kTargetWindow)
+	{
+		ShowWindowRect();
+	}
+}
+
+void MotionCaptureDlg::UpdateTargetControls()
+{
+	const BOOL window_mode = (target_kind_ == kTargetWindow);
+	window_combo_.EnableWindow(window_mode);
+	GetDlgItem(IDBT_REFRESH_WINDOWS)->EnableWindow(window_mode);
+
+	// ウィンドウを記録するときは、位置と大きさはウィンドウに合わせる（表示だけする）
+	const UINT rect_ids[] = { IDET_CAPT_RECT_X, IDET_CAPT_RECT_Y, IDET_CAPT_RECT_WIDTH, IDET_CAPT_RECT_HEIGHT };
+	for (UINT id : rect_ids)
+	{
+		static_cast<CEdit*>(GetDlgItem(id))->SetReadOnly(window_mode);
+	}
+}
+
+void MotionCaptureDlg::ShowWindowRect()
+{
+	McCaptureTarget target = {};
+	target.kind = kMcTargetWindow;
+	target.window = GetSelectedWindow();
+	RECT rect;
+	if (target.window == nullptr || !::McGetTargetRect(&target, &rect))
+	{
+		return;
+	}
+
+	SetDlgItemInt(IDET_CAPT_RECT_X, rect.left, TRUE);
+	SetDlgItemInt(IDET_CAPT_RECT_Y, rect.top, TRUE);
+	SetDlgItemInt(IDET_CAPT_RECT_WIDTH, rect.right - rect.left, TRUE);
+	SetDlgItemInt(IDET_CAPT_RECT_HEIGHT, rect.bottom - rect.top, TRUE);
+}
+
+HWND MotionCaptureDlg::GetSelectedWindow() const
+{
+	const int index = window_combo_.GetCurSel();
+	if (index == CB_ERR)
+	{
+		return nullptr;
+	}
+	HWND hwnd = static_cast<HWND>(window_combo_.GetItemDataPtr(index));
+	return ::IsWindow(hwnd) ? hwnd : nullptr;
 }

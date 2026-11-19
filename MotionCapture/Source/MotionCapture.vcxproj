@@ -57,7 +57,7 @@
     <ClCompile>
       <AdditionalOptions>/source-charset:utf-8 /execution-charset:.932 %(AdditionalOptions)</AdditionalOptions>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>..\..\_Common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\_Common;..\MotionCaptureLib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
@@ -82,7 +82,7 @@
     <ClCompile>
       <AdditionalOptions>/source-charset:utf-8 /execution-charset:.932 %(AdditionalOptions)</AdditionalOptions>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>..\..\_Common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\_Common;..\MotionCaptureLib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <WarningLevel>Level3</WarningLevel>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <Optimization>MaxSpeed</Optimization>
@@ -114,6 +114,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="manage_avi.h" />
+    <ClInclude Include="..\MotionCaptureLib\motion_capture_lib.h" />
     <ClInclude Include="motion_capture.h" />
     <ClInclude Include="motion_capture_dlg.h" />
     <ClInclude Include="Resource.h" />
@@ -137,6 +138,12 @@
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="MotionCapture.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 録画の本体（画面・ウィンドウ・音声を AVI にする）は DLL。exe と同じ Release フォルダに出る -->
+    <ProjectReference Include="..\MotionCaptureLib\MotionCaptureLib.vcxproj">
+      <Project>{d6a22487-1703-46fd-99a2-17f55fcd2660}</Project>
+    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
     <Reference Include="System" />
