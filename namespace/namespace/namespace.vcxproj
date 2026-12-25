@@ -94,6 +94,12 @@
     <ClCompile Include="namespace.cc" />
     <ClCompile Include="stdafx.cpp" />
   </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="namespace.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="namespace.ico" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

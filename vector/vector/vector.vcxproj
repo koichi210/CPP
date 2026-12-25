@@ -95,6 +95,12 @@
     </ClCompile>
     <ClCompile Include="vector.cc" />
   </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="vector.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="vector.ico" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

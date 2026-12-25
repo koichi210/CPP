@@ -33,4 +33,10 @@
       <Filter>ソース ファイル</Filter>
     </ClCompile>
   </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="namespace.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="namespace.ico" />
+  </ItemGroup>
 </Project>

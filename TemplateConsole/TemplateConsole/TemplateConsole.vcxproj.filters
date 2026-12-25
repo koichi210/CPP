@@ -33,4 +33,10 @@
       <Filter>ソース ファイル</Filter>
     </ClCompile>
   </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="TemplateConsole.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="TemplateConsole.ico" />
+  </ItemGroup>
 </Project>

@@ -94,6 +94,12 @@
     <ClCompile Include="stdafx.cpp" />
     <ClCompile Include="template_console.cc" />
   </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="TemplateConsole.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="TemplateConsole.ico" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
